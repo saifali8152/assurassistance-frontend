@@ -15,6 +15,7 @@ import {
   ScrollText,
 } from "lucide-react";
 import LanguageSelector from "./LanguageSelector";
+import IdleTimeoutGuard from "./IdleTimeoutGuard";
 import CurrencySelector from "./CurrencySelector";
 import { useTranslation } from "react-i18next"; // <-- Add this
 
@@ -251,6 +252,7 @@ const UserLayout: React.FC = () => {
 
         <main className="flex-1 min-w-0 overflow-auto p-4 lg:p-6 bg-white">
           <Outlet />
+          <IdleTimeoutGuard />
         </main>
       </div>
     </div>

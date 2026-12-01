@@ -26,8 +26,18 @@ import {
   KeyRound,
   Wallet,
   Receipt,
+  ShieldAlert,
+  Settings2,
+  ListTree,
+  Power,
+  FileSpreadsheet,
+  Bot,
+  UserCog,
 } from "lucide-react";
+import { usePermissions } from "../context/PermissionsContext";
+import { getClaimsSummaryApi } from "../api/claimsApi";
 import LanguageSelector from "./LanguageSelector";
+import IdleTimeoutGuard from "./IdleTimeoutGuard";
 import CurrencySelector from "./CurrencySelector";
 import { useTranslation } from "react-i18next";
 
@@ -46,6 +56,19 @@ const Layout: React.FC = () => {
   const isSubAdmin = user?.role === "sub_admin";
   const isInsurerSupervisor = user?.role === "insurer_supervisor";
   const isStaff = isAdmin || isSubAdmin || isInsurerSupervisor;
+  const { can, canAny } = usePermissions();
+  const seesClaims = canAny("claims.view", "claims.settings", "claims.categories", "claims.activate", "claims.allowlist");
+
+  // Milestone 5: the claims section says "inactive" while the switch is off.
+  const [claimsActive, setClaimsActive] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!canAny("claims.view", "claims.activate")) return;
+    if (claimsActive !== null && !location.pathname.startsWith("/admin/claims")) return;
+    getClaimsSummaryApi()
+      .then((r) => setClaimsActive(r.active))
+      .catch(() => setClaimsActive(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canAny, location.pathname]);
 
   const roleLabel = (() => {
     if (!user?.role) return t("role.admin", "Admin");
@@ -96,14 +119,17 @@ const Layout: React.FC = () => {
     to,
     icon: Icon,
     children,
+    match,
   }: {
     to: string;
     icon: React.ElementType;
     children: React.ReactNode;
+    match?: (path: string) => boolean;
   }) => {
-    const isActive =
-      location.pathname === to ||
-      (to !== "/admin" && location.pathname.startsWith(`${to}/`));
+    const isActive = match
+      ? match(location.pathname)
+      : location.pathname === to ||
+        (to !== "/admin" && location.pathname.startsWith(`${to}/`));
     return (
       <Link
         to={to}
@@ -120,13 +146,14 @@ const Layout: React.FC = () => {
     );
   };
 
-  const NavSection = ({ title, children }: { title: string; children: ReactNode }) => {
+  const NavSection = ({ title, tag, children }: { title: string; tag?: ReactNode; children: ReactNode }) => {
     const items = Children.toArray(children).filter(Boolean);
     if (items.length === 0) return null;
     return (
       <div className="space-y-1">
-        <p className="px-3 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-text-secondary/70">
+        <p className="flex items-center gap-2 px-3 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-text-secondary/70">
           {title}
+          {tag}
         </p>
         <div className="space-y-0.5">{items}</div>
       </div>
@@ -332,7 +359,46 @@ const Layout: React.FC = () => {
                     {t("sidebar.partnersByType", "Partners by type")}
                   </NavLink>
                 )}
+                {isAdmin && (
+                  <NavLink to="/admin/roles" icon={UserCog}>
+                    {t("sidebar.roles", "Roles & permissions")}
+                  </NavLink>
+                )}
               </NavSection>
+
+              {seesClaims && (
+                <NavSection
+                  title={t("sidebar.sectionClaims", "Claims")}
+                  tag={
+                    claimsActive === false ? (
+                      <span className="rounded bg-gray-100 px-1.5 py-px text-[9px] font-medium normal-case tracking-normal text-gray-500">
+                        {t("sidebar.claimsInactive", "inactive")}
+                      </span>
+                    ) : undefined
+                  }
+                >
+                  {can("claims.view") && (
+                    <NavLink to="/admin/claims" icon={ShieldAlert} match={(p) => p === "/admin/claims" || /^\/admin\/claims\/\d+$/.test(p)}>
+                      {t("sidebar.claims", "Claims")}
+                    </NavLink>
+                  )}
+                  {can("claims.settings") && (
+                    <NavLink to="/admin/claims/settings" icon={Settings2}>
+                      {t("sidebar.claimsSettings", "Claims settings")}
+                    </NavLink>
+                  )}
+                  {can("claims.categories") && (
+                    <NavLink to="/admin/claims/categories" icon={ListTree}>
+                      {t("sidebar.claimCategories", "Categories & documents")}
+                    </NavLink>
+                  )}
+                  {canAny("claims.activate", "claims.allowlist") && (
+                    <NavLink to="/admin/claims/activation" icon={Power}>
+                      {t("sidebar.claimsActivation", "Activation & test numbers")}
+                    </NavLink>
+                  )}
+                </NavSection>
+              )}
 
               <NavSection title={t("sidebar.sectionOperations", "Operations")}>
                 {isAdmin && (
@@ -353,6 +419,11 @@ const Layout: React.FC = () => {
                 <NavLink to="/admin/cases" icon={FilePlus}>
                   {t("sidebar.allCases", "All Cases")}
                 </NavLink>
+                {can("policies.import") && (
+                  <NavLink to="/admin/imported-policies" icon={FileSpreadsheet}>
+                    {t("sidebar.importedPolicies", "Imported policies")}
+                  </NavLink>
+                )}
               </NavSection>
 
               <NavSection title={t("sidebar.sectionFinance", "Finance & reports")}>
@@ -393,6 +464,11 @@ const Layout: React.FC = () => {
                     {t("sidebar.whatsappConversations", "WhatsApp Conversations")}
                   </NavLink>
                 )}
+                {can("simulator.use") && (
+                  <NavLink to="/admin/simulator" icon={Bot}>
+                    {t("sidebar.simulator", "WhatsApp simulator")}
+                  </NavLink>
+                )}
                 {isAdmin && (
                   <NavLink to="/admin/destination-zones" icon={Map}>
                     {t("sidebar.destinationZones", "Destination Zones")}
@@ -420,6 +496,7 @@ const Layout: React.FC = () => {
 
         <main className="flex-1 min-w-0 overflow-auto p-4 lg:p-6 bg-white">
           <Outlet />
+          <IdleTimeoutGuard />
         </main>
       </div>
     </div>

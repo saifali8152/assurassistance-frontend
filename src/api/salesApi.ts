@@ -59,3 +59,14 @@ export const softDeleteSaleApi = (saleId: string | number, reason: PolicyDeletio
 };
 
 
+
+/**
+ * Milestone 5 — re-send a policy's certificate on WhatsApp (reuses the
+ * engine's delivery). `waNumber` is optional: without it the traveller's
+ * WhatsApp number (or phone) on file is used.
+ */
+export const resendCertificateWhatsAppApi = (saleId: number, waNumber?: string) =>
+  apiPost<{ ok: boolean; via: "template" | "link" | "document"; to: string }>(
+    `/sales/${saleId}/resend-whatsapp`,
+    waNumber ? { waNumber } : {}
+  );

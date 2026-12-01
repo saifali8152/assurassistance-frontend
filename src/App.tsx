@@ -56,6 +56,18 @@ import ApiKeys from './pages/ApiKeys'
 import PaymentSettings from './pages/PaymentSettings'
 import Payments from './pages/Payments'
 
+// Milestone 5 — gated by permissions (D12), not roles
+import { PermissionsProvider } from './context/PermissionsContext'
+import PermissionGuard from './components/PermissionGuard'
+import RolesPermissionsPage from './pages/RolesPermissionsPage'
+import ClaimsListPage from './pages/claims/ClaimsListPage'
+import ClaimDetailPage from './pages/claims/ClaimDetailPage'
+import ClaimsSettingsPage from './pages/claims/ClaimsSettingsPage'
+import ClaimCategoriesPage from './pages/claims/ClaimCategoriesPage'
+import ClaimsActivationPage from './pages/claims/ClaimsActivationPage'
+import ImportedPoliciesPage from './pages/ImportedPoliciesPage'
+import WhatsAppSimulatorPage from './pages/WhatsAppSimulatorPage'
+
 
 // User Layout and Pages
 import UserLayout from './components/UserLayout'
@@ -67,6 +79,7 @@ import CertificatePrint from './pages/CertificatePrint'
 function App() {
   return (
     <AuthProvider>
+      <PermissionsProvider>
       <CurrencyProvider>
         {/* <AuthDebug /> */}
         <Toaster 
@@ -283,6 +296,23 @@ function App() {
                 </AuthGuard>
               }
             />
+            <Route
+              path="roles"
+              element={
+                <AuthGuard requireAuth={true} allowedRoles={['admin']}>
+                  <div className="text-left">
+                    <RolesPermissionsPage />
+                  </div>
+                </AuthGuard>
+              }
+            />
+            <Route path="claims" element={<PermissionGuard any={['claims.view']}><ClaimsListPage /></PermissionGuard>} />
+            <Route path="claims/settings" element={<PermissionGuard any={['claims.settings']}><ClaimsSettingsPage /></PermissionGuard>} />
+            <Route path="claims/categories" element={<PermissionGuard any={['claims.categories']}><ClaimCategoriesPage /></PermissionGuard>} />
+            <Route path="claims/activation" element={<PermissionGuard any={['claims.activate', 'claims.allowlist']}><ClaimsActivationPage /></PermissionGuard>} />
+            <Route path="claims/:id" element={<PermissionGuard any={['claims.view']}><ClaimDetailPage /></PermissionGuard>} />
+            <Route path="imported-policies" element={<PermissionGuard any={['policies.import']}><ImportedPoliciesPage /></PermissionGuard>} />
+            <Route path="simulator" element={<PermissionGuard any={['simulator.use']}><WhatsAppSimulatorPage /></PermissionGuard>} />
             <Route path='profile' element={<AdminEditProfile />} />
             <Route path='change-password' element={<AdminChangePassword />} />
           </Route>
@@ -328,6 +358,7 @@ function App() {
         </Routes>
       </Router>
       </CurrencyProvider>
+      </PermissionsProvider>
     </AuthProvider>
   )
 }

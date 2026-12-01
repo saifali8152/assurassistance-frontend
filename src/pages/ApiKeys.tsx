@@ -74,6 +74,7 @@ const SCOPE_GROUPS: { id: string; fallback: string; prefixes: string[] }[] = [
   { id: "quotes", fallback: "Quotes", prefixes: ["quotes"] },
   { id: "zones", fallback: "Destination zones", prefixes: ["zones"] },
   { id: "whatsapp", fallback: "WhatsApp", prefixes: ["whatsapp"] },
+  { id: "claims", fallback: "Claims", prefixes: ["claims"] },
 ];
 
 const groupForScope = (scope: string): string => {

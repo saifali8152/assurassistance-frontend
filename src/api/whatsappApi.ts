@@ -22,6 +22,7 @@ export type WhatsAppSession = {
   travellerId: number | null;
   caseId: number | null;
   quoteReference: string | null;
+  claimId?: number | null; // Milestone 4: the claim this conversation is about, if any
   lastActivityAt: string | null;
   expiresAt: string | null;
   createdAt: string | null;

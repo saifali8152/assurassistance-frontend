@@ -67,3 +67,31 @@ select option:focus {
 .animate-fadeIn {
   animation: fadeIn 0.2s ease-out;
 }
+/* Phase 2 screens: the global `select { border: none }` above (unlayered, so it
+   beats Tailwind's border utilities) would strip the field border from their
+   dropdowns. Their fields carry .p2-input; give those selects their border back,
+   plus a custom chevron in the panel's style. */
+select.p2-input {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid #E2E2E2;
+  border-radius: 0.75rem;
+  background-color: #FCFCFC;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239CA3AF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 16px;
+  padding-right: 2.25rem;
+  cursor: pointer;
+}
+select.p2-input:hover { background-color: #FFFFFF; border-color: #CFCFCF; }
+select.p2-input:focus { border-color: #E4590F; background-color: #FFFFFF; }
+input[type="date"].p2-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.45;
+  transition: opacity 0.15s;
+}
+input[type="date"].p2-input::-webkit-calendar-picker-indicator:hover { opacity: 0.9; }
+input[type="date"].p2-input { color: #374151; }
+input[type="date"].p2-input:invalid,
+input[type="date"].p2-input[value=""] { color: #9CA3AF; }

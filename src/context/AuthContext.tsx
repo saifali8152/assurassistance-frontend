@@ -64,6 +64,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
     
     sessionManager.setSession(sessionData);
+    // Fresh sign-in: the idle timer (IdleTimeoutGuard) starts from now.
+    try { localStorage.setItem("last_activity_at", String(Date.now())); } catch { /* storage blocked */ }
     setUser(data.user);
     setToken(data.token);
     setIsAuthenticated(true);
@@ -79,6 +81,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } finally {
       // Always clear local session regardless of API call result
       sessionManager.clearSession();
+      try { localStorage.removeItem("last_activity_at"); } catch { /* storage blocked */ }
       setUser(null);
       setToken(null);
       setIsAuthenticated(false);

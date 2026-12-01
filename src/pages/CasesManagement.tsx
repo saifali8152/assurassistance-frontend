@@ -6,10 +6,13 @@ import { getAllCasesApi, getMyCasesWithPaginationApi, cancelCaseApi, deleteCaseA
 import {
   createSaleApi,
   softDeleteSaleApi,
+  resendCertificateWhatsAppApi,
   POLICY_DELETION_REASONS,
   type PolicyDeletionReason,
 } from '../api/salesApi';
-import { ChevronLeft, ChevronRight, Download, CheckCircle, XCircle, Eye, Calendar, Phone, MapPin, FileText, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, CheckCircle, XCircle, Eye, Calendar, Phone, MapPin, FileText, Trash2, MessageCircle } from 'lucide-react';
+import { Modal } from '../components/admin/ui';
+import { apiError, maskTail, btnPrimary, btnSecondary, inputCls } from '../components/admin/uiHelpers';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'react-hot-toast';
 import {
@@ -81,6 +84,10 @@ const CasesManagement: React.FC = () => {
   const [selectedCase, setSelectedCase] = useState<Case | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
+  // Milestone 5: re-send the certificate on WhatsApp (staff only).
+  const [resendCase, setResendCase] = useState<Case | null>(null);
+  const [resendNumber, setResendNumber] = useState('');
+  const [resending, setResending] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -405,6 +412,21 @@ const CasesManagement: React.FC = () => {
     }
   };
 
+  const handleResendWhatsApp = async () => {
+    if (!resendCase?.sale_id) return;
+    try {
+      setResending(true);
+      const r = await resendCertificateWhatsAppApi(resendCase.sale_id, resendNumber.trim() || undefined);
+      toast.success(t("cases.resendDone", "Certificate sent on WhatsApp to {{to}}.", { to: r.to }));
+      setResendCase(null);
+      setResendNumber('');
+    } catch (e) {
+      toast.error(apiError(e, t("cases.resendError", "The certificate could not be sent.")));
+    } finally {
+      setResending(false);
+    }
+  };
+
   const handleOpenCertificate = (saleId: number) => {
     window.open(`/certificate/${saleId}`, "_blank", "noopener,noreferrer");
   };
@@ -443,6 +465,135 @@ const CasesManagement: React.FC = () => {
     });
   };
 
+  /** The row's action buttons — shared by the desktop table and the tablet/phone cards. */
+  const renderActions = (caseItem: Case) => (
+    <>
+      {caseItem.status !== 'Cancelled' && !caseItem.sale_deleted_at && (
+        <button
+          type="button"
+          onClick={() => goEditCase(caseItem)}
+          className="p-2 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 border border-amber-500/25 transition-colors"
+          title={t("cases.modifyCase", "Open case to view or modify")}
+        >
+          <span className="text-base leading-none" aria-hidden>
+            ✏️
+          </span>
+        </button>
+      )}
+      <button
+        onClick={() => openModal(caseItem)}
+        className="p-2 rounded-lg bg-[#D9D9D9]/30 hover:bg-[#E4590F] text-[#2B2B2B] hover:text-white transition-colors"
+        title={t("cases.viewDetails")}
+      >
+        <Eye className="w-4 h-4" />
+      </button>
+      
+      {user?.role === 'admin' && caseItem.status === 'Confirmed' && !caseItem.sale_id && (
+        <button
+          onClick={() => handleConfirmSale(caseItem.id)}
+          disabled={actionLoading === caseItem.id}
+          className="p-2 rounded-lg bg-green-500/10 hover:bg-green-500/20 text-green-600 hover:text-green-700 transition-colors disabled:opacity-50 border border-green-500/20"
+          title={t("cases.confirmSale")}
+        >
+          {actionLoading === caseItem.id ? (
+            <div className="w-4 h-4 border-2 border-green-600/30 border-t-green-600 rounded-full animate-spin"></div>
+          ) : (
+            <CheckCircle className="w-4 h-4" />
+          )}
+        </button>
+      )}
+      
+      {user?.role === 'admin' && caseItem.status === 'Confirmed' && !caseItem.sale_id && (
+        <button
+          onClick={() => handleCancelCase(caseItem.id)}
+          disabled={actionLoading === caseItem.id}
+          className="p-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-600 hover:text-red-700 transition-colors disabled:opacity-50 border border-red-500/20"
+          title={t("cases.cancelCase")}
+        >
+          {actionLoading === caseItem.id ? (
+            <div className="w-4 h-4 border-2 border-red-600/30 border-t-red-600 rounded-full animate-spin"></div>
+          ) : (
+            <XCircle className="w-4 h-4" />
+          )}
+        </button>
+      )}
+      
+      {caseItem.sale_id && (
+        <>
+          <button
+            onClick={() => caseItem.sale_id && handleDownloadInvoice(caseItem.sale_id)}
+            disabled={actionLoading === caseItem.sale_id}
+            className="p-2 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 hover:text-purple-700 transition-colors disabled:opacity-50 border border-purple-500/20"
+            title={t("cases.downloadInvoice")}
+          >
+            {actionLoading === caseItem.sale_id ? (
+              <div className="w-4 h-4 border-2 border-purple-600/30 border-t-purple-600 rounded-full animate-spin"></div>
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+          </button>
+          <button
+            onClick={() => caseItem.sale_id && handleOpenCertificate(caseItem.sale_id)}
+            disabled={!caseItem.sale_id}
+            className="p-2 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 hover:text-indigo-700 transition-colors disabled:opacity-50 border border-indigo-500/20"
+            title={t("cases.downloadCertificate")}
+          >
+            <FileText className="w-4 h-4" />
+          </button>
+        </>
+      )}
+
+      {user?.role === 'admin' && !caseItem.sale_deleted_at && (
+        <button
+          type="button"
+          onClick={() => handleDeleteCase(caseItem)}
+          disabled={actionLoading === caseItem.id}
+          className="p-2 rounded-lg bg-red-600/10 hover:bg-red-600/20 text-red-700 hover:text-red-800 transition-colors disabled:opacity-50 border border-red-600/25"
+          title={
+            caseItem.sale_id
+              ? t("ledger.deletePolicy", "Delete policy")
+              : t("cases.deleteCase", "Delete case")
+          }
+        >
+          {actionLoading === caseItem.id ? (
+            <div className="w-4 h-4 border-2 border-red-700/30 border-t-red-700 rounded-full animate-spin"></div>
+          ) : (
+            <Trash2 className="w-4 h-4" />
+          )}
+        </button>
+      )}
+    </>
+  );
+
+  /** Status pill + sale line — shared by the table and the cards. */
+  const renderStatus = (caseItem: Case, align: "center" | "left" = "center") => {
+    const deleted = !!caseItem.sale_deleted_at;
+    return (
+      <>
+        <div className={`flex ${align === "center" ? "justify-center" : "justify-start"}`}>
+          <span className={`inline-flex whitespace-nowrap px-3 py-1 text-xs font-semibold rounded-full ${
+            deleted ? "bg-gray-200 text-gray-500 border border-gray-300" : getStatusColor(caseItem.status)
+          }`}>
+            {caseItem.status}
+          </span>
+        </div>
+        {caseItem.sale_id ? (
+          <div className={`text-xs mt-1 ${align === "center" ? "text-center" : "text-left"} ${deleted ? "text-gray-400" : "text-green-600"}`}>
+            Sale #{caseItem.sale_id}
+            {deleted ? (
+              <span className="block uppercase text-[10px] tracking-wide text-gray-500 mt-0.5">
+                {t("ledger.deletedBadge", "Deleted")}
+                {caseItem.sale_deletion_reason ? ` · ${reasonLabel(caseItem.sale_deletion_reason)}` : ""}
+              </span>
+            ) : null}
+          </div>
+        ) : (
+          <div className={`text-xs text-red-600 mt-1 ${align === "center" ? "text-center" : "text-left"}`}>No sale</div>
+        )}
+      </>
+    );
+  };
+
   if (loading && cases.length === 0) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -452,27 +603,27 @@ const CasesManagement: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 text-left">
       {/* Cases Table Section */}
       <div className="bg-white border border-[#D9D9D9] rounded-2xl p-6 sm:p-8">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-          <h2 className="text-2xl font-semibold text-[#E4590F]">
+        <div className="flex flex-col xl:flex-row justify-between items-stretch xl:items-center gap-4 mb-6">
+          <h2 className="text-2xl font-semibold text-[#E4590F] whitespace-nowrap">
             {(user?.role === 'admin' || user?.role === 'sub_admin' || user?.role === 'insurer_supervisor') ? t("cases.allCases") : t("cases.myCases")}
           </h2>
           
           {/* Search and Filter Controls — server-side (Ledger theme) */}
-          <div className="flex flex-col lg:flex-row flex-wrap gap-3 w-full lg:w-auto lg:max-w-4xl lg:justify-end">
+          <div className="grid grid-cols-1 sm:grid-cols-3 xl:flex xl:flex-row xl:flex-wrap gap-3 w-full xl:w-auto xl:max-w-4xl xl:justify-end">
             <input
               type="text"
-              placeholder={t("cases.search")}
+              placeholder={t("cases.searchWithPassport", "Search… (a full passport number finds its policy)")}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="px-4 py-2 min-w-[12rem] flex-1 bg-white border border-[#D9D9D9] rounded-xl text-[#2B2B2B] placeholder-[#2B2B2B]/40 focus:outline-none focus:ring-2 focus:ring-[#E4590F] font-normal"
+              className="px-4 py-2 min-w-[12rem] flex-1 sm:col-span-3 xl:col-span-1 bg-white border border-[#D9D9D9] rounded-xl text-[#2B2B2B] placeholder-[#2B2B2B]/40 focus:outline-none focus:ring-2 focus:ring-[#E4590F] font-normal"
             />
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-4 py-2 bg-white border border-[#D9D9D9] rounded-xl text-[#2B2B2B] focus:outline-none focus:ring-2 focus:ring-[#E4590F] font-normal"
+              className="p2-input px-4 py-2 pr-9 bg-white border border-[#D9D9D9] rounded-xl text-[#2B2B2B] focus:outline-none focus:ring-2 focus:ring-[#E4590F] font-normal"
             >
               <option value="">{t("cases.allStatus")}</option>
               <option value="Draft">{t("cases.statusDraft", "Draft")}</option>
@@ -493,20 +644,22 @@ const CasesManagement: React.FC = () => {
               onChange={(e) => setEndDate(e.target.value)}
               className="px-4 py-2 bg-white border border-[#D9D9D9] rounded-xl text-[#2B2B2B] focus:outline-none focus:ring-2 focus:ring-[#E4590F] font-normal"
             />
+            <div className="flex gap-3 sm:col-span-3 xl:col-span-1">
             <button
               type="button"
               onClick={() => runSearch(1)}
-              className="px-4 py-2 bg-[#E4590F] hover:bg-[#C94A0D] text-white rounded-xl transition-colors font-medium"
+              className="flex-1 xl:flex-none px-4 py-2 bg-[#E4590F] hover:bg-[#C94A0D] text-white rounded-xl transition-colors font-medium"
             >
               {t("cases.searchButton", "Search")}
             </button>
             <button
               type="button"
               onClick={clearFilters}
-              className="px-4 py-2 bg-[#D9D9D9] hover:bg-[#B8B8B8] text-[#2B2B2B] rounded-xl transition-colors font-medium"
+              className="flex-1 xl:flex-none px-4 py-2 bg-[#D9D9D9] hover:bg-[#B8B8B8] text-[#2B2B2B] rounded-xl transition-colors font-medium"
             >
               {t("cases.clear")}
             </button>
+            </div>
           </div>
         </div>
         
@@ -536,6 +689,67 @@ const CasesManagement: React.FC = () => {
             </div>
           ) : (
             <>
+              {/* Tablet & phone: one card per case (the table needs a laptop-wide screen). */}
+              <div className="xl:hidden space-y-3">
+                {cases.map((caseItem) => {
+                  const deleted = !!caseItem.sale_deleted_at;
+                  return (
+                    <div
+                      key={caseItem.id}
+                      className={`rounded-2xl border p-4 sm:p-5 ${
+                        deleted ? "border-gray-200 bg-gray-50 text-gray-400" : "border-[#E6E6E6] bg-white shadow-[0_1px_3px_rgba(16,24,40,0.05)]"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-base font-semibold text-[#2B2B2B]">Case #{caseItem.id}</div>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-[#2B2B2B]/60">
+                            <span className="inline-flex items-center"><MapPin className="mr-1 h-4 w-4 shrink-0" />{caseItem.destination}</span>
+                            <span className="inline-flex items-center whitespace-nowrap"><Calendar className="mr-1 h-4 w-4 shrink-0" />{formatDate(caseItem.start_date)} – {formatDate(caseItem.end_date)}</span>
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className={`text-base font-semibold whitespace-nowrap ${deleted ? "text-gray-400" : "text-[#E4590F]"}`}>
+                            {formatCurrency(calculatePlanPrice(caseItem))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mt-3">{renderStatus(caseItem, "left")}</div>
+
+                      <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+                        <div className="min-w-0">
+                          <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#2B2B2B]/50">{t("cases.traveller")}</dt>
+                          <dd className="mt-0.5 text-[#2B2B2B]">
+                            <div className="truncate font-medium">{caseItem.full_name}</div>
+                            <div className="flex items-center text-[#2B2B2B]/60">
+                              <Phone className="mr-1 h-3 w-3" />
+                              {maskTail(caseItem.phone)}
+                            </div>
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#2B2B2B]/50">{t("cases.plan")}</dt>
+                          <dd className="mt-0.5 text-[#2B2B2B]">
+                            <div className="truncate font-medium">{caseItem.plan_name}</div>
+                            <div className="text-[#2B2B2B]/60">{caseItem.product_type}</div>
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#2B2B2B]/50">{t("cases.createdBy")}</dt>
+                          <dd className="mt-0.5 truncate font-medium text-[#2B2B2B]">{caseItem.created_by_name || 'Unknown'}</dd>
+                        </div>
+                      </dl>
+
+                      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#F0F0F0] pt-3">
+                        {renderActions(caseItem)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden xl:block">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-[#D9D9D9]">
@@ -563,14 +777,14 @@ const CasesManagement: React.FC = () => {
                       <td className="py-4 px-2">
                         <div className="flex items-center gap-3">
                           <div>
-                            <div className="text-[#2B2B2B] font-medium text-left">Case #{caseItem.id}</div>
+                            <div className="text-[#2B2B2B] font-medium text-left whitespace-nowrap">Case #{caseItem.id}</div>
                             <div className="text-[#2B2B2B]/60 text-sm flex items-center mt-1">
                               <MapPin className="h-4 w-4 mr-1" />
                               {caseItem.destination}
                             </div>
                             <div className="text-[#2B2B2B]/60 text-sm flex items-center">
                               <Calendar className="h-4 w-4 mr-1" />
-                              {formatDate(caseItem.start_date)} - {formatDate(caseItem.end_date)}
+                              <span className="whitespace-nowrap">{formatDate(caseItem.start_date)} – {formatDate(caseItem.end_date)}</span>
                             </div>
                           </div>
                         </div>
@@ -580,7 +794,8 @@ const CasesManagement: React.FC = () => {
                           <div className="text-[#2B2B2B] font-medium">{caseItem.full_name}</div>
                           <div className="text-[#2B2B2B]/60 text-sm flex items-center justify-center mt-1">
                             <Phone className="h-3 w-3 mr-1" />
-                            {caseItem.phone}
+                            {/* Masked in the list; shown in full on the detail (M5). */}
+                            {maskTail(caseItem.phone)}
                           </div>
                         </div>
                       </td>
@@ -591,41 +806,12 @@ const CasesManagement: React.FC = () => {
                         </div>
                       </td>
                       <td className="py-4 px-2">
-                        <div className="flex justify-center">
-                          <span className={`inline-flex px-3 py-1 text-xs font-semibold rounded-full ${
-                            deleted
-                              ? "bg-gray-200 text-gray-500 border border-gray-300"
-                              : getStatusColor(caseItem.status)
-                          }`}>
-                            {caseItem.status}
-                          </span>
-                        </div>
-                        {caseItem.sale_id ? (
-                          <div
-                            className={`text-xs mt-1 text-center ${
-                              caseItem.sale_deleted_at ? "text-gray-400" : "text-green-600"
-                            }`}
-                          >
-                            Sale #{caseItem.sale_id}
-                            {caseItem.sale_deleted_at ? (
-                              <span className="block uppercase text-[10px] tracking-wide text-gray-500 mt-0.5">
-                                {t("ledger.deletedBadge", "Deleted")}
-                                {caseItem.sale_deletion_reason
-                                  ? ` · ${reasonLabel(caseItem.sale_deletion_reason)}`
-                                  : ""}
-                              </span>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <div className="text-xs text-red-600 mt-1 text-center">
-                            No sale
-                          </div>
-                        )}
+                        {renderStatus(caseItem)}
                       </td>
                       <td className="py-4 px-2 text-[#2B2B2B]/80 hidden lg:table-cell">
                         <div className="text-right">
                           <div
-                            className={`font-semibold ${
+                            className={`font-semibold whitespace-nowrap ${
                               caseItem.sale_deleted_at ? "text-gray-400" : "text-[#E4590F]"
                             }`}
                           >
@@ -642,100 +828,7 @@ const CasesManagement: React.FC = () => {
                       </td>
                       <td className="py-4 px-2">
                         <div className="flex items-center gap-2">
-                          {caseItem.status !== 'Cancelled' && !caseItem.sale_deleted_at && (
-                            <button
-                              type="button"
-                              onClick={() => goEditCase(caseItem)}
-                              className="p-2 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 border border-amber-500/25 transition-colors"
-                              title={t("cases.modifyCase", "Open case to view or modify")}
-                            >
-                              <span className="text-base leading-none" aria-hidden>
-                                ✏️
-                              </span>
-                            </button>
-                          )}
-                          <button
-                            onClick={() => openModal(caseItem)}
-                            className="p-2 rounded-lg bg-[#D9D9D9]/30 hover:bg-[#E4590F] text-[#2B2B2B] hover:text-white transition-colors"
-                            title={t("cases.viewDetails")}
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                          
-                          {user?.role === 'admin' && caseItem.status === 'Confirmed' && !caseItem.sale_id && (
-                            <button
-                              onClick={() => handleConfirmSale(caseItem.id)}
-                              disabled={actionLoading === caseItem.id}
-                              className="p-2 rounded-lg bg-green-500/10 hover:bg-green-500/20 text-green-600 hover:text-green-700 transition-colors disabled:opacity-50 border border-green-500/20"
-                              title={t("cases.confirmSale")}
-                            >
-                              {actionLoading === caseItem.id ? (
-                                <div className="w-4 h-4 border-2 border-green-600/30 border-t-green-600 rounded-full animate-spin"></div>
-                              ) : (
-                                <CheckCircle className="w-4 h-4" />
-                              )}
-                            </button>
-                          )}
-                          
-                          {user?.role === 'admin' && caseItem.status === 'Confirmed' && !caseItem.sale_id && (
-                            <button
-                              onClick={() => handleCancelCase(caseItem.id)}
-                              disabled={actionLoading === caseItem.id}
-                              className="p-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-600 hover:text-red-700 transition-colors disabled:opacity-50 border border-red-500/20"
-                              title={t("cases.cancelCase")}
-                            >
-                              {actionLoading === caseItem.id ? (
-                                <div className="w-4 h-4 border-2 border-red-600/30 border-t-red-600 rounded-full animate-spin"></div>
-                              ) : (
-                                <XCircle className="w-4 h-4" />
-                              )}
-                            </button>
-                          )}
-                          
-                          {caseItem.sale_id && (
-                            <>
-                              <button
-                                onClick={() => caseItem.sale_id && handleDownloadInvoice(caseItem.sale_id)}
-                                disabled={actionLoading === caseItem.sale_id}
-                                className="p-2 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 hover:text-purple-700 transition-colors disabled:opacity-50 border border-purple-500/20"
-                                title={t("cases.downloadInvoice")}
-                              >
-                                {actionLoading === caseItem.sale_id ? (
-                                  <div className="w-4 h-4 border-2 border-purple-600/30 border-t-purple-600 rounded-full animate-spin"></div>
-                                ) : (
-                                  <Download className="w-4 h-4" />
-                                )}
-                              </button>
-                              <button
-                                onClick={() => caseItem.sale_id && handleOpenCertificate(caseItem.sale_id)}
-                                disabled={!caseItem.sale_id}
-                                className="p-2 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 hover:text-indigo-700 transition-colors disabled:opacity-50 border border-indigo-500/20"
-                                title={t("cases.downloadCertificate")}
-                              >
-                                <FileText className="w-4 h-4" />
-                              </button>
-                            </>
-                          )}
-
-                          {user?.role === 'admin' && !caseItem.sale_deleted_at && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteCase(caseItem)}
-                              disabled={actionLoading === caseItem.id}
-                              className="p-2 rounded-lg bg-red-600/10 hover:bg-red-600/20 text-red-700 hover:text-red-800 transition-colors disabled:opacity-50 border border-red-600/25"
-                              title={
-                                caseItem.sale_id
-                                  ? t("ledger.deletePolicy", "Delete policy")
-                                  : t("cases.deleteCase", "Delete case")
-                              }
-                            >
-                              {actionLoading === caseItem.id ? (
-                                <div className="w-4 h-4 border-2 border-red-700/30 border-t-red-700 rounded-full animate-spin"></div>
-                              ) : (
-                                <Trash2 className="w-4 h-4" />
-                              )}
-                            </button>
-                          )}
+                          {renderActions(caseItem)}
                         </div>
                       </td>
                     </tr>
@@ -743,6 +836,7 @@ const CasesManagement: React.FC = () => {
                   })}
                 </tbody>
               </table>
+              </div>
 
               {/* Pagination — server totals, sliding page window */}
               <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mt-6 pt-6 border-t border-[#D9D9D9]">
@@ -1042,6 +1136,16 @@ const CasesManagement: React.FC = () => {
               >
                 {t("cases.close")}
               </button>
+              {isPrivileged && selectedCase.sale_id && !selectedCase.sale_deleted_at && (
+                <button
+                  type="button"
+                  onClick={() => { setResendNumber(''); setResendCase(selectedCase); }}
+                  className="px-4 py-2 bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#128C7E] border border-[#25D366]/30 rounded-xl transition-colors font-medium inline-flex items-center gap-2"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  {t("cases.resendWhatsApp", "Re-send certificate on WhatsApp")}
+                </button>
+              )}
               {user?.role === 'admin' && selectedCase.status === 'Confirmed' && !selectedCase.sale_id && (
                 <>
                   <button
@@ -1091,6 +1195,35 @@ const CasesManagement: React.FC = () => {
           </div>
         </div>
       )}
+
+      <Modal
+        open={Boolean(resendCase)}
+        onClose={() => setResendCase(null)}
+        title={t("cases.resendWhatsApp", "Re-send certificate on WhatsApp")}
+        footer={
+          <>
+            <button type="button" onClick={() => setResendCase(null)} className={btnSecondary}>{t("cases.close")}</button>
+            <button type="button" onClick={() => void handleResendWhatsApp()} disabled={resending} className={btnPrimary}>
+              {resending && <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>}
+              {t("cases.resendSend", "Send")}
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-[#2B2B2B]/80 mb-3">
+          {t("cases.resendBody", "The certificate is sent to the traveller's WhatsApp number on file ({{number}}). To use another number, enter it with its country code.", { number: resendCase?.phone || "—" })}
+        </p>
+        <input
+          type="tel"
+          value={resendNumber}
+          onChange={(e) => setResendNumber(e.target.value)}
+          placeholder={t("cases.resendPlaceholder", "Other number (optional), e.g. +225 07 00 00 00 00")}
+          className={inputCls}
+        />
+        <p className="text-[11px] text-[#2B2B2B]/50 mt-2">
+          {t("cases.resendHint", "Works once WhatsApp is connected. If the customer has not written in the last 24 hours, the approved template is used.")}
+        </p>
+      </Modal>
 
       {deleteModal.open && deleteModal.caseItem && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
