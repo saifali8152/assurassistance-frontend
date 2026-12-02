@@ -104,7 +104,42 @@ function formatExcelDate(v: unknown): string {
     const d = slash[3].padStart(2, "0");
     return `${y}-${mo}-${d}`;
   }
+  // Day first, as written in French-speaking countries: 05/05/1990, 5-5-1990, 05.05.1990
+  const dayFirst = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s);
+  if (dayFirst) {
+    const d = dayFirst[1].padStart(2, "0");
+    const mo = dayFirst[2].padStart(2, "0");
+    return `${dayFirst[3]}-${mo}-${d}`;
+  }
   return s;
+}
+
+/** "Féminin", "F", "femme", "Female"… → the values the server stores (Male / Female / Other). */
+export function normalizeGenderValue(v: string): string {
+  const raw = String(v ?? "").trim();
+  const s = raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (!s) return "";
+  if (["m", "male", "man", "homme", "masculin", "h", "mr", "monsieur"].includes(s)) return "Male";
+  if (["f", "female", "woman", "femme", "feminin", "mme", "madame", "mlle", "mademoiselle"].includes(s)) return "Female";
+  if (["other", "autre", "o", "x"].includes(s)) return "Other";
+  return raw;
+}
+
+/** File types the import buttons accept. Extensions AND MIME types: Android and
+ *  iPad file pickers filter by type, and with extensions alone they can grey out
+ *  a perfectly good Excel file. */
+export const SPREADSHEET_ACCEPT =
+  ".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/comma-separated-values";
+
+/** "xlsx" | "xls" | "csv" for a supported file, otherwise null (e.g. a Numbers file). */
+export function spreadsheetKind(file: File): "xlsx" | "xls" | "csv" | null {
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  if (ext === "xlsx" || ext === "xls" || ext === "csv") return ext;
+  const type = (file.type || "").toLowerCase();
+  if (type.includes("spreadsheetml")) return "xlsx";
+  if (type === "application/vnd.ms-excel") return "xls";
+  if (type.includes("csv")) return "csv";
+  return null;
 }
 
 export interface GroupTemplateDownloadOptions {
@@ -130,8 +165,11 @@ export function downloadGroupTemplateFile(options: GroupTemplateDownloadOptions)
 }
 
 export async function parseGroupExcelFile(file: File): Promise<GroupMemberImport[]> {
-  const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type: "array", cellDates: true });
+  // CSV is read as UTF-8 text with every value kept as typed (accents intact, no
+  // time-zone shift on dates); Excel files are read as binary.
+  const wb = spreadsheetKind(file) === "csv"
+    ? XLSX.read(await file.text(), { type: "string", raw: true })
+    : XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
   const sheet = wb.Sheets[wb.SheetNames[0]];
   // raw: true so numeric Excel date cells stay as serials (or Date with cellDates), not locale strings like "04 December 1979"
   const matrix = XLSX.utils.sheet_to_json<(string | number | Date | null)[]>(sheet, {
@@ -169,7 +207,7 @@ export async function parseGroupExcelFile(file: File): Promise<GroupMemberImport
       last_name: get("last_name"),
       first_name: get("first_name"),
       date_of_birth: get("date_of_birth"),
-      gender: get("gender"),
+      gender: normalizeGenderValue(get("gender")),
       nationality: get("nationality"),
       country_of_residence: get("country_of_residence"),
       email: get("email"),

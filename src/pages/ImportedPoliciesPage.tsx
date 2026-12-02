@@ -165,7 +165,7 @@ const ImportModal: React.FC<{ open: boolean; onClose: () => void; onDone: () => 
           <label className={`${btnPrimary} cursor-pointer`}>
             <Upload className="h-4 w-4" />
             {t("importedPolicies.chooseFile", "Choose a file")}
-            <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,text/csv" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} />
+            <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,text/csv,text/comma-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} />
           </label>
           {fileName && <span className="inline-flex items-center gap-1.5 text-sm text-gray-700"><FileSpreadsheet className="h-4 w-4 text-gray-400" />{fileName}</span>}
           {busy && <Loader2 className="h-4 w-4 animate-spin text-[#E4590F]" />}

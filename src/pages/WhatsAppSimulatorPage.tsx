@@ -238,7 +238,7 @@ const WhatsAppSimulatorPage: React.FC = () => {
             </button>
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,application/pdf,image/*" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
             <input value={text} onChange={(e) => setText(e.target.value)} disabled={sending} placeholder={t("simulator.placeholder", "Type a message")}
-              className="flex-1 rounded-full border-0 bg-white px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#075e54]/30" />
+              className="min-w-0 flex-1 rounded-full border-0 bg-white px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#075e54]/30" />
             <button type="submit" disabled={sending || !text.trim()} className="grid h-9 w-9 place-items-center rounded-full bg-[#075e54] text-white disabled:opacity-40"
               aria-label={t("simulator.send", "Send")}>
               <Send className="h-4 w-4" />

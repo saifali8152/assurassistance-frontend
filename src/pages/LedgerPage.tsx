@@ -444,23 +444,24 @@ const LedgerPage: React.FC = () => {
       )}
 
       <div className="bg-white border border-[#D9D9D9] rounded-2xl p-6 sm:p-8">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-          <h2 className="text-[#E4590F] text-2xl font-semibold">
+        <div className="flex flex-col xl:flex-row justify-between items-stretch xl:items-center gap-4 mb-6 text-left">
+          <h2 className="text-[#E4590F] text-2xl font-semibold whitespace-nowrap">
             {t(titleKey, titleDefault)}
           </h2>
 
-          <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+          {/* Filters: a grid on tablets and phones, one row from laptop width. */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 xl:flex xl:flex-row xl:flex-wrap xl:justify-end gap-3 w-full xl:w-auto">
             <input
               type="text"
               placeholder={t("ledger.search", "Search sales...")}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="px-4 py-2 bg-white border border-[#D9D9D9] rounded-xl text-[#2B2B2B] placeholder-[#2B2B2B]/40 focus:outline-none focus:ring-2 focus:ring-[#E4590F] font-normal"
+              className="sm:col-span-3 xl:col-span-1 px-4 py-2 bg-white border border-[#D9D9D9] rounded-xl text-[#2B2B2B] placeholder-[#2B2B2B]/40 focus:outline-none focus:ring-2 focus:ring-[#E4590F] font-normal"
             />
             <select
               value={paymentStatusFilter}
               onChange={(e) => setPaymentStatusFilter(e.target.value)}
-              className="px-4 py-2 bg-white border border-[#D9D9D9] rounded-xl text-[#2B2B2B] focus:outline-none focus:ring-2 focus:ring-[#E4590F] font-normal"
+              className="p2-input pr-9 px-4 py-2 bg-white border border-[#D9D9D9] rounded-xl text-[#2B2B2B] focus:outline-none focus:ring-2 focus:ring-[#E4590F] font-normal"
             >
               <option value="">
                 {t("ledger.allPaymentStatus", "All Payment Status")}
@@ -484,6 +485,7 @@ const LedgerPage: React.FC = () => {
               onChange={(e) => setEndDate(e.target.value)}
               className="px-4 py-2 bg-white border border-[#D9D9D9] rounded-xl text-[#2B2B2B] focus:outline-none focus:ring-2 focus:ring-[#E4590F] font-normal"
             />
+            <div className="flex flex-wrap gap-3 sm:col-span-3 xl:col-span-1">
             <button
               type="button"
               onClick={() => {
@@ -498,7 +500,7 @@ const LedgerPage: React.FC = () => {
               }}
               className="px-4 py-2 bg-[#E4590F] hover:bg-[#C94A0D] text-white rounded-xl transition-colors font-medium"
             >
-              {t("ledger.search", "Search")}
+              {t("ledger.searchButton", "Search")}
             </button>
             <button
               type="button"
@@ -522,6 +524,7 @@ const LedgerPage: React.FC = () => {
             >
               {t("ledger.clear", "Clear")}
             </button>
+            </div>
           </div>
         </div>
 

@@ -228,7 +228,43 @@ function Reconciliation() {
             )}
             
             {filteredData.length > 0 ? (
-              <table className="w-full">
+              <>
+              {/* Tablet & phone: one card per agency (the 8-column table needs a laptop-wide screen). */}
+              <div className="xl:hidden space-y-3 text-left">
+                {filteredData.map((row) => (
+                  <div key={row.user_id} className="rounded-2xl border border-[#E6E6E6] bg-white p-4 shadow-[0_1px_3px_rgba(16,24,40,0.05)]">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#2B2B2B]">{row.agency_name || "—"}</div>
+                        <div className="mt-0.5 text-sm text-[#2B2B2B]/60">
+                          {t("reconciliation.agentName")}: <span className="text-[#2B2B2B]">{row.agent_name}</span>
+                          <span className="mx-1.5 text-[#2B2B2B]/30">·</span>
+                          {t("reconciliation.subAdminName", "Sub-admin (sales rep)")}: <span className="text-[#2B2B2B]">{row.sub_admin_name || "—"}</span>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#2B2B2B]/50">{t('reconciliation.totalSales')}</div>
+                        <span className="mt-0.5 inline-block rounded-lg border border-[#E4590F]/20 bg-[#E4590F]/10 px-2 py-0.5 font-semibold text-[#2B2B2B]">{row.total_sales}</span>
+                      </div>
+                    </div>
+                    <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {([
+                        ['totalAmount', row.total_amount],
+                        ['paidAmount', row.paid_amount],
+                        ['unpaidAmount', row.unpaid_amount],
+                        ['balanceDue', row.balance_due],
+                      ] as const).map(([k, v]) => (
+                        <div key={k} className="rounded-xl bg-[#FAFAFA] px-3 py-2">
+                          <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#2B2B2B]/50">{t(`reconciliation.${k}`)}</dt>
+                          <dd className="mt-0.5 whitespace-nowrap font-semibold text-[#2B2B2B]">{formatCurrency(v)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                ))}
+              </div>
+
+              <table className="hidden xl:table w-full">
                 <thead>
                   <tr className="border-b border-[#D9D9D9]">
                     <th className="py-4 px-2 text-[#2B2B2B]/70 font-normal text-sm text-left">
@@ -269,22 +305,22 @@ function Reconciliation() {
                         </span>
                       </td>
                       <td className="py-4 px-2">
-                        <span className="text-[#2B2B2B] font-semibold">
+                        <span className="text-[#2B2B2B] font-semibold whitespace-nowrap">
                           {formatCurrency(row.total_amount)}
                         </span>
                       </td>
                       <td className="py-4 px-2">
-                        <span className="font-semibold text-[#2B2B2B]">
+                        <span className="font-semibold text-[#2B2B2B] whitespace-nowrap">
                           {formatCurrency(row.paid_amount)}
                         </span>
                       </td>
                       <td className="py-4 px-2">
-                        <span className="text-[#2B2B2B] font-semibold">
+                        <span className="text-[#2B2B2B] font-semibold whitespace-nowrap">
                           {formatCurrency(row.unpaid_amount)}
                         </span>
                       </td>
                       <td className="py-4 px-2 text-[#2B2B2B]">
-                        <span className="font-semibold">
+                        <span className="font-semibold whitespace-nowrap">
                           {formatCurrency(row.balance_due)}
                         </span>
                       </td>
@@ -292,6 +328,7 @@ function Reconciliation() {
                   ))}
                 </tbody>
               </table>
+              </>
             ) : !loading ? (
               <div className="text-center py-12">
                 <Filter className="mx-auto mb-4 text-[#2B2B2B]/40" size={48} />

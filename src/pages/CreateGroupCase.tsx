@@ -27,7 +27,7 @@ import {
   roundMoney,
   AGE_EXEMPTION_MESSAGE,
 } from "../utils/travelPricing";
-import { downloadGroupTemplateFile, parseGroupExcelFile, type GroupMemberImport } from "../utils/groupCaseExcel";
+import { downloadGroupTemplateFile, parseGroupExcelFile, SPREADSHEET_ACCEPT, spreadsheetKind, type GroupMemberImport } from "../utils/groupCaseExcel";
 
 interface Plan {
   id: string;
@@ -234,6 +234,77 @@ const CreateGroupCase: React.FC = () => {
     setMembers((prev) => prev.map((m) => (m.key === key ? { ...m, [field]: value } : m)));
   };
 
+  const MEMBER_FIELDS: (keyof GroupMemberImport)[] = [
+    "last_name", "first_name", "date_of_birth", "gender", "nationality",
+    "country_of_residence", "email", "phone", "passport_or_id", "address",
+  ];
+  const fieldLabel = (f: keyof GroupMemberImport): string => ({
+    last_name: t("createCase.lastName"),
+    first_name: t("createCase.firstName"),
+    date_of_birth: t("createCase.dateOfBirth"),
+    gender: t("createCase.gender"),
+    nationality: t("createCase.nationality"),
+    country_of_residence: t("createCase.countryOfResidence"),
+    email: t("createCase.email"),
+    phone: t("createCase.phone"),
+    passport_or_id: t("createCase.passport"),
+    address: t("createCase.address"),
+  } as Record<string, string>)[f] || f;
+  const genderLabel = (g: string) =>
+    g === "Male" ? t("groupCase.genderMale", "Male") : g === "Female" ? t("groupCase.genderFemale", "Female") : t("groupCase.genderOther", "Other");
+
+  /** Required fields still empty for one traveller. */
+  const missingFields = (m: MemberRow) => MEMBER_FIELDS.filter((f) => !String(m[f] ?? "").trim());
+  /** Set once the user tries to submit an incomplete form: empty fields turn red and are listed. */
+  const [showMissing, setShowMissing] = useState(false);
+
+  const renderMemberField = (m: MemberRow, f: keyof GroupMemberImport, dense: boolean) => {
+    const empty = showMissing && !String(m[f] ?? "").trim();
+    const base = dense
+      ? "w-full border rounded px-2 py-1"
+      : "w-full h-10 rounded-xl border bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#E4590F]/30";
+    const cls = `${base} ${empty ? "border-red-400 bg-red-50" : "border-[#D9D9D9]"}`;
+    const minW = dense ? (f === "date_of_birth" ? "min-w-[120px]" : f === "gender" ? "min-w-[80px]" : f === "email" || f === "address" ? "min-w-[100px]" : "min-w-[88px]") : "";
+    if (f === "nationality" || f === "country_of_residence") {
+      return (
+        <div className={empty ? "rounded-xl ring-2 ring-red-300" : ""}>
+          <CountrySearchSelect
+            placeholder={t(f === "nationality" ? "createCase.nationalityPlaceholder" : "createCase.countryOfResidencePlaceholder")}
+            icon={f === "nationality" ? <Flag className="w-3.5 h-3.5" /> : <MapPin className="w-3.5 h-3.5" />}
+            value={m[f]}
+            onChange={(v) => updateMember(m.key, f, v)}
+            dense={dense}
+            required
+          />
+        </div>
+      );
+    }
+    if (f === "gender") {
+      return (
+        <select
+          className={`${cls} ${minW} ${dense ? "" : "p2-input pr-9"}`}
+          style={empty ? { borderColor: "#f87171", backgroundColor: "#fef2f2" } : undefined}
+          value={m.gender}
+          onChange={(e) => updateMember(m.key, "gender", e.target.value)}
+        >
+          <option value="">{t("createCase.genderPlaceholder")}</option>
+          {genders.map((g) => (
+            <option key={g} value={g}>{genderLabel(g)}</option>
+          ))}
+        </select>
+      );
+    }
+    return (
+      <input
+        type={f === "date_of_birth" ? "date" : f === "email" ? "email" : f === "phone" ? "tel" : "text"}
+        inputMode={f === "phone" ? "tel" : f === "email" ? "email" : undefined}
+        className={`${cls} ${minW}`}
+        value={m[f]}
+        onChange={(e) => updateMember(m.key, f, e.target.value)}
+      />
+    );
+  };
+
   const removeMember = (key: string) => {
     setMembers((prev) => prev.filter((m) => m.key !== key));
   };
@@ -242,6 +313,10 @@ const CreateGroupCase: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    if (!spreadsheetKind(file)) {
+      toast.error(t("groupCase.importWrongType", "Choose an Excel (.xlsx, .xls) or CSV file. A Numbers or Google Sheets file must first be exported as Excel."));
+      return;
+    }
     try {
       const parsed = await parseGroupExcelFile(file);
       if (!parsed.length) {
@@ -275,6 +350,10 @@ const CreateGroupCase: React.FC = () => {
 
   const handleSubmitCase = async () => {
     if (!isFormValid()) {
+      setShowMissing(true);
+      const firstIncomplete = members.findIndex((m) => missingFields(m).length > 0);
+      if (members.length === 0 || firstIncomplete >= 0) setActiveTab("traveller");
+      else if (!selectedPlan) setActiveTab("choosePlan");
       toast.error(t("groupCase.fillAll"));
       return;
     }
@@ -501,7 +580,7 @@ const CreateGroupCase: React.FC = () => {
               <Upload className="w-4 h-4" />
               {t("groupCase.importExcel")}
             </button>
-            <input ref={fileRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={onImportFile} />
+            <input ref={fileRef} type="file" accept={SPREADSHEET_ACCEPT} className="hidden" onChange={onImportFile} />
             <button
               type="button"
               onClick={() => setMembers((m) => [...m, newMember()])}
@@ -516,110 +595,66 @@ const CreateGroupCase: React.FC = () => {
         {members.length === 0 ? (
           <p className="text-[#2B2B2B]/60 text-sm">{t("groupCase.emptyHint")}</p>
         ) : (
-          <div className="overflow-x-auto border border-[#D9D9D9] rounded-xl">
+          <>
+            {/* Tablet & phone: one card per traveller, every field visible. */}
+            <div className="xl:hidden space-y-3 text-left">
+              {members.map((m, i) => {
+                const missing = showMissing ? missingFields(m) : [];
+                return (
+                  <div
+                    key={m.key}
+                    className={`rounded-2xl border p-4 ${missing.length ? "border-red-300 bg-red-50/30" : "border-[#E6E6E6] bg-white"}`}
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <div className="min-w-0 text-sm font-semibold text-[#2B2B2B]">
+                        {t("groupCase.travellerN", "Traveller {{n}}", { n: i + 1 })}
+                        {(m.last_name || m.first_name) && (
+                          <span className="font-normal text-[#2B2B2B]/60"> · {m.last_name} {m.first_name}</span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeMember(m.key)}
+                        className="shrink-0 rounded-lg p-2 text-red-600 hover:bg-red-50"
+                        aria-label="Remove"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {MEMBER_FIELDS.map((f) => (
+                        <label key={f} className="block min-w-0">
+                          <span className="mb-1 block text-xs font-medium text-[#2B2B2B]/70">
+                            {fieldLabel(f)} <span className="text-[#E4590F]">*</span>
+                          </span>
+                          {renderMemberField(m, f, false)}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Laptop and wider: the table. */}
+          <div className="hidden xl:block overflow-x-auto border border-[#D9D9D9] rounded-xl">
             <table className="min-w-[960px] w-full text-sm">
               <thead>
                 <tr className="bg-[#f5f5f5] text-left">
-                  <th className="p-2 font-semibold">{t("createCase.lastName")}</th>
-                  <th className="p-2 font-semibold">{t("createCase.firstName")}</th>
-                  <th className="p-2 font-semibold">{t("createCase.dateOfBirth")}</th>
-                  <th className="p-2 font-semibold">{t("createCase.gender")}</th>
-                  <th className="p-2 font-semibold">{t("createCase.nationality")}</th>
-                  <th className="p-2 font-semibold">{t("createCase.countryOfResidence")}</th>
-                  <th className="p-2 font-semibold">{t("createCase.email")}</th>
-                  <th className="p-2 font-semibold">{t("createCase.phone")}</th>
-                  <th className="p-2 font-semibold">{t("createCase.passport")}</th>
-                  <th className="p-2 font-semibold">{t("createCase.address")}</th>
+                  {MEMBER_FIELDS.map((f) => (
+                    <th key={f} className="p-2 font-semibold">{fieldLabel(f)}</th>
+                  ))}
                   <th className="p-2 w-10" />
                 </tr>
               </thead>
               <tbody>
                 {members.map((m) => (
                   <tr key={m.key} className="border-t border-[#E0E0E0]">
-                    <td className="p-1">
-                      <input
-                        className="w-full min-w-[88px] border border-[#D9D9D9] rounded px-2 py-1"
-                        value={m.last_name}
-                        onChange={(e) => updateMember(m.key, "last_name", e.target.value)}
-                      />
-                    </td>
-                    <td className="p-1">
-                      <input
-                        className="w-full min-w-[88px] border border-[#D9D9D9] rounded px-2 py-1"
-                        value={m.first_name}
-                        onChange={(e) => updateMember(m.key, "first_name", e.target.value)}
-                      />
-                    </td>
-                    <td className="p-1">
-                      <input
-                        type="date"
-                        className="w-full min-w-[120px] border border-[#D9D9D9] rounded px-2 py-1"
-                        value={m.date_of_birth}
-                        onChange={(e) => updateMember(m.key, "date_of_birth", e.target.value)}
-                      />
-                    </td>
-                    <td className="p-1">
-                      <select
-                        className="w-full min-w-[80px] border border-[#D9D9D9] rounded px-2 py-1"
-                        value={m.gender}
-                        onChange={(e) => updateMember(m.key, "gender", e.target.value)}
-                      >
-                        <option value="">{t("createCase.genderPlaceholder")}</option>
-                        {genders.map((g) => (
-                          <option key={g} value={g}>
-                            {g}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="p-1 min-w-[148px] align-top">
-                      <CountrySearchSelect
-                        placeholder={t("createCase.nationalityPlaceholder")}
-                        icon={<Flag className="w-3.5 h-3.5" />}
-                        value={m.nationality}
-                        onChange={(v) => updateMember(m.key, "nationality", v)}
-                        dense
-                        required
-                      />
-                    </td>
-                    <td className="p-1 min-w-[148px] align-top">
-                      <CountrySearchSelect
-                        placeholder={t("createCase.countryOfResidencePlaceholder")}
-                        icon={<MapPin className="w-3.5 h-3.5" />}
-                        value={m.country_of_residence}
-                        onChange={(v) => updateMember(m.key, "country_of_residence", v)}
-                        dense
-                        required
-                      />
-                    </td>
-                    <td className="p-1">
-                      <input
-                        className="w-full min-w-[100px] border border-[#D9D9D9] rounded px-2 py-1"
-                        value={m.email}
-                        onChange={(e) => updateMember(m.key, "email", e.target.value)}
-                      />
-                    </td>
-                    <td className="p-1">
-                      <input
-                        className="w-full min-w-[88px] border border-[#D9D9D9] rounded px-2 py-1"
-                        value={m.phone}
-                        onChange={(e) => updateMember(m.key, "phone", e.target.value)}
-                      />
-                    </td>
-                    <td className="p-1">
-                      <input
-                        className="w-full min-w-[88px] border border-[#D9D9D9] rounded px-2 py-1"
-                        value={m.passport_or_id}
-                        onChange={(e) => updateMember(m.key, "passport_or_id", e.target.value)}
-                      />
-                    </td>
-                    <td className="p-1">
-                      <input
-                        className="w-full min-w-[100px] border border-[#D9D9D9] rounded px-2 py-1"
-                        value={m.address}
-                        onChange={(e) => updateMember(m.key, "address", e.target.value)}
-                      />
-                    </td>
+                    {MEMBER_FIELDS.map((f) => (
+                      <td key={f} className={`p-1 ${f === "nationality" || f === "country_of_residence" ? "min-w-[148px] align-top" : ""}`}>
+                        {renderMemberField(m, f, true)}
+                      </td>
+                    ))}
                     <td className="p-1">
                       <button
                         type="button"
@@ -635,6 +670,7 @@ const CreateGroupCase: React.FC = () => {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     )
@@ -815,6 +851,39 @@ const CreateGroupCase: React.FC = () => {
 
       <div className="min-h-[400px]">{currentTab?.content}</div>
 
+      {showMissing && !isFormValid() && !caseIds.length && (
+        <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-left text-sm text-red-800">
+          <p className="font-semibold">{t("groupCase.missingTitle", "Complete these before submitting:")}</p>
+          <ul className="mt-2 space-y-1">
+            {members.length === 0 && <li>• {t("groupCase.missingNoTraveller", "Add at least one traveller")}</li>}
+            {members.map((m, i) => {
+              const miss = missingFields(m);
+              if (!miss.length) return null;
+              return (
+                <li key={m.key}>
+                  <button type="button" onClick={() => setActiveTab("traveller")} className="text-left hover:underline">
+                    • {t("groupCase.travellerN", "Traveller {{n}}", { n: i + 1 })}
+                    {(m.last_name || m.first_name) ? ` (${[m.last_name, m.first_name].filter(Boolean).join(" ")})` : ""}: {miss.map(fieldLabel).join(", ")}
+                  </button>
+                </li>
+              );
+            })}
+            {!selectedPlan && (
+              <li><button type="button" onClick={() => setActiveTab("choosePlan")} className="hover:underline">• {t("createCase.plan")}</button></li>
+            )}
+            {!destination.length && (
+              <li><button type="button" onClick={() => setActiveTab("case")} className="hover:underline">• {t("createCase.destination")}</button></li>
+            )}
+            {!startDate && (
+              <li><button type="button" onClick={() => setActiveTab("case")} className="hover:underline">• {t("createCase.startDate")}</button></li>
+            )}
+            {!endDate && (
+              <li><button type="button" onClick={() => setActiveTab("case")} className="hover:underline">• {t("createCase.endDate")}</button></li>
+            )}
+          </ul>
+        </div>
+      )}
+
       <div className="flex justify-between mt-8 pt-6 border-t border-[#D9D9D9] flex-wrap gap-3">
         {!createdSaleIds.length && (
           <button
@@ -847,9 +916,8 @@ const CreateGroupCase: React.FC = () => {
             <button
               type="button"
               onClick={handleSubmitCase}
-              disabled={!isFormValid()}
               className={`px-6 py-3 rounded-xl font-medium ${
-                isFormValid() ? "bg-[#E4590F] hover:bg-[#C94A0D] text-white" : "bg-[#D9D9D9] text-[#2B2B2B]/50 cursor-not-allowed"
+                isFormValid() ? "bg-[#E4590F] hover:bg-[#C94A0D] text-white" : "bg-[#E4590F]/60 hover:bg-[#E4590F]/80 text-white"
               }`}
             >
               {t("case.submit")}
